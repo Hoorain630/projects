@@ -1,0 +1,177 @@
+#include <iostream>
+using namespace std;
+
+// Function to compact memory: move allocated blocks to front and merge free space
+void compactMemory(int blockSize[], bool blockOccupied[], int numBlocks) {
+    int k = 0;       // next index to place allocated block
+    int freeTotal = 0;
+
+    // Move allocated blocks to front
+    for (int i = 0; i < numBlocks; i++) {
+        if (blockOccupied[i]) {
+            blockSize[k] = blockSize[i];
+            blockOccupied[k] = true;
+            k++;
+        } else {
+            freeTotal += blockSize[i];  // sum free memory
+        }
+    }
+
+    // Merge all free memory into one block at the end
+    if (k < numBlocks) {
+        blockSize[k] = freeTotal;
+        blockOccupied[k] = false;
+        k++;
+    }
+
+    // Mark remaining blocks as empty
+    for (int i = k; i < numBlocks; i++) {
+        blockSize[i] = 0;
+        blockOccupied[i] = false;
+    }
+}
+
+int main() {
+    int totalMemory, numBlocks;
+
+    cout << "Enter total memory size: ";
+    cin >> totalMemory;
+
+    cout << "Enter number of memory blocks: ";
+    cin >> numBlocks;
+
+    if (numBlocks <= 0) {
+        cout << "Number of blocks must be positive.\n";
+        return 0;
+    }
+
+    int* blockSize = new int[numBlocks];
+    cout << "\nEnter size of each block:\n";
+    for (int i = 0; i < numBlocks; i++) {
+        cout << "Block " << i + 1 << ": ";
+        cin >> blockSize[i];
+        if (blockSize[i] <= 0) {
+            cout << "Block size must be positive.\n";
+            delete[] blockSize;
+            return 0;
+        }
+    }
+
+    int numProcesses;
+    cout << "\nEnter number of processes: ";
+    cin >> numProcesses;
+
+    if (numProcesses <= 0) {
+        cout << "Number of processes must be positive.\n";
+        delete[] blockSize;
+        return 0;
+    }
+
+    int* processSize = new int[numProcesses];
+    cout << "\nEnter size of each process:\n";
+    for (int i = 0; i < numProcesses; i++) {
+        cout << "Process " << i + 1 << ": ";
+        cin >> processSize[i];
+        if (processSize[i] <= 0) {
+            cout << "Process size must be positive.\n";
+            delete[] blockSize;
+            delete[] processSize;
+            return 0;
+        }
+    }
+
+    int* allocation = new int[numProcesses];
+    for (int i = 0; i < numProcesses; i++)
+        allocation[i] = -1;
+
+    int* internalFrag = new int[numBlocks]();   // internal fragmentation
+    bool* blockOccupied = new bool[numBlocks](); // free/occupied tracking
+
+    // ---------------------------
+    // ALLOCATION WITH FRAGMENTATION HANDLING
+    // ---------------------------
+    for (int i = 0; i < numProcesses; i++) {
+        bool allocated = false;
+
+        // Try to allocate process normally
+        for (int j = 0; j < numBlocks; j++) {
+            if (!blockOccupied[j] && blockSize[j] >= processSize[i]) {
+                allocation[i] = j;
+                blockOccupied[j] = true;
+                internalFrag[j] = blockSize[j] - processSize[i];
+                allocated = true;
+                break;
+            }
+        }
+
+        // If not allocated due to fragmentation, compact memory and try again
+        if (!allocated) {
+            compactMemory(blockSize, blockOccupied, numBlocks);
+
+            for (int j = 0; j < numBlocks; j++) {
+                if (!blockOccupied[j] && blockSize[j] >= processSize[i]) {
+                    allocation[i] = j;
+                    blockOccupied[j] = true;
+                    internalFrag[j] = blockSize[j] - processSize[i];
+                    allocated = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // ---------------------------
+    // DISPLAY FINAL MEMORY ALLOCATION
+    // ---------------------------
+    cout << "\n===== FINAL MEMORY ALLOCATION =====\n";
+    for (int i = 0; i < numProcesses; i++) {
+        if (allocation[i] != -1) {
+            cout << "Process " << i + 1 << " (" << processSize[i] << " KB)"
+                 << " --> Block " << allocation[i] + 1
+                 << " (" << blockSize[allocation[i]] << " KB)"
+                 << " | Internal Fragmentation = " << internalFrag[allocation[i]] << " KB\n";
+        } else {
+            cout << "Process " << i + 1 << " (" << processSize[i] << " KB)"
+                 << " --> Not Allocated\n";
+        }
+    }
+
+    // ---------------------------
+    // CALCULATE INTERNAL FRAGMENTATION
+    // ---------------------------
+    int totalInternal = 0;
+    for (int i = 0; i < numBlocks; i++)
+        totalInternal += internalFrag[i];
+
+    // ---------------------------
+    // CALCULATE EXTERNAL FRAGMENTATION
+    // ---------------------------
+    int freeSpace = 0;
+    for (int i = 0; i < numBlocks; i++) {
+        if (!blockOccupied[i])
+            freeSpace += blockSize[i];
+    }
+
+    bool externalExists = false;
+    for (int i = 0; i < numProcesses; i++) {
+        if (allocation[i] == -1 && processSize[i] <= freeSpace)
+            externalExists = true;
+    }
+
+    cout << "\n===== FRAGMENTATION REPORT =====\n";
+    cout << "Total Internal Fragmentation: " << totalInternal << " KB\n";
+
+    if (externalExists)
+        cout << "External Fragmentation Exists. Free Memory = " << freeSpace << " KB\n";
+    else
+        cout << "No External Fragmentation\n";
+
+    // Free dynamically allocated memory
+    delete[] blockSize;
+    delete[] processSize;
+    delete[] allocation;
+    delete[] internalFrag;
+    delete[] blockOccupied;
+
+    return 0;
+}
